@@ -9,6 +9,8 @@ import {
   getSqlFilters,
   getSqlQueryFilterSourceTables,
   renderSqlQueryFilterValuesQuery,
+  SQL_QUERY_FILTER_VALUES_SETTINGS,
+  toSqlQueryFilterValues,
 } from '@hyperdx/common-utils/dist/filters';
 import { hasMacro } from '@hyperdx/common-utils/dist/macros';
 import {
@@ -35,9 +37,6 @@ import { useMetadataWithSettings } from './useMetadata';
 export const SQL_QUERY_FILTER_VALUES_QUERY_KEY =
   'dashboard-filter-sql-query-values';
 
-/** Seconds a filter's values query may run before ClickHouse stops it. */
-const MAX_EXECUTION_SECONDS = 30;
-
 type RenderedValuesQuery = ReturnType<typeof renderSqlQueryFilterValuesQuery>;
 
 type ValuesCall = RenderedValuesQuery & {
@@ -56,14 +55,6 @@ export type DashboardState = {
   /** The dashboard filter selections that broadcast to the given source */
   getDashboardFilters?: (sourceId: string) => BroadcastFilter[];
 };
-
-/** Rows from the values query, without nulls or repeats, in query order. */
-export const toFilterValues = (rows: { value: string | null }[]): string[] =>
-  Array.from(
-    new Set(
-      rows.map(row => row.value).filter((value): value is string => !!value),
-    ),
-  );
 
 /**
  * A filter's values query with every macro but `$__filters` expanded, since
@@ -226,14 +217,10 @@ export function useSqlQueryFilterValues({
             format: 'JSON',
             abort_signal: signal,
             connectionId: call.connection,
-            clickhouse_settings: {
-              max_execution_time: MAX_EXECUTION_SECONDS,
-              // On timeout, list the values read so far instead of failing.
-              timeout_overflow_mode: 'break',
-            },
+            clickhouse_settings: SQL_QUERY_FILTER_VALUES_SETTINGS,
           })
           .then(res => res.json())) as ResponseJSON<{ value: string | null }>;
-        return toFilterValues(result.data ?? []);
+        return toSqlQueryFilterValues(result.data ?? []);
       },
     })),
   });

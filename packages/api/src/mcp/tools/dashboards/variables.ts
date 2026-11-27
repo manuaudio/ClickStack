@@ -227,6 +227,25 @@ export async function getReferenceTargets(
 }
 
 /**
+ * Each variable's selected values: the caller's variableValues, falling back
+ * to the dashboard's saved selection.
+ */
+export function getVariableSelections(
+  savedFilterValues: ExternalDashboard['savedFilterValues'] | undefined,
+  variableValues: McpVariableValues | undefined,
+): Map<string, string[]> {
+  const selections = new Map<string, string[]>();
+  for (const value of savedFilterValues ?? []) {
+    if (value.type === 'variable') selections.set(value.name, value.values);
+  }
+  // resolveDashboardVariables has already rejected unknown names
+  for (const { name, values } of variableValues ?? []) {
+    selections.set(name, values);
+  }
+  return selections;
+}
+
+/**
  * Replace a tile's `$name` sourceId / connectionId with the source or
  * connection its data source or connection variable selects: the caller's
  * variableValues first, then the dashboard's saved selection. A tile with no
@@ -244,14 +263,7 @@ export function resolveTileVariableReferences<
   targets: ReferenceTargets,
 ): { tile: T } | { error: string } {
   if (!('config' in tile) || tile.config == null) return { tile };
-  const selections = new Map<string, string[]>();
-  for (const value of savedFilterValues ?? []) {
-    if (value.type === 'variable') selections.set(value.name, value.values);
-  }
-  // resolveDashboardVariables has already rejected unknown names
-  for (const { name, values } of variableValues ?? []) {
-    selections.set(name, values);
-  }
+  const selections = getVariableSelections(savedFilterValues, variableValues);
   const sourceVariables = new Map(
     getReferenceVariableFilters(filters).flatMap(({ filter, name }) =>
       isDataSourceFilter(filter) ? [[name, filter] as const] : [],
